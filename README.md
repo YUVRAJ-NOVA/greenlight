@@ -52,6 +52,8 @@ The app itself never uses the secret key or the database password.
 
 The sign-in page also has a button for each. Each workspace also has a teammate, Dev or Nina, who only appears in the demo data and has no login. The demo links open public films, talks and articles that stand in for real drafts.
 
+The live demo is shared, so an item may already have been moved by someone else. Northlight Studio starts with several in every status, and **Add item** always gives you a fresh one.
+
 ## Tests
 
 ```bash

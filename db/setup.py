@@ -38,33 +38,68 @@ SECOND_CUT = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
 # notes: (author, round, link it was about, hours ago, text)
 ITEMS = {
     "Northlight Studio": [
-        ("Product demo", "video", SECOND_CUT, "in_review", "Dev", 2, 1, [
+        # Waiting for a decision. The one waiting longest comes first in the queue.
+        ("Product demo", "video", SECOND_CUT, "in_review", "Dev", 2, 7, [
             ("Maya", 1, FIRST_CUT, 26, "The opening takes too long. Get to the main character before 0:20."),
             ("Maya", 1, FIRST_CUT, 25, "Picture is soft at 1:05. Can we export it sharper?"),
-            ("Dev", 1, SECOND_CUT, 1, "Sharper export is up. Please check the opening again."),
+            ("Dev", 1, SECOND_CUT, 7, "Sharper export is up. Please check the opening again."),
         ]),
         ("What we mean by event-driven", "article",
          "https://martinfowler.com/articles/201701-event-driven.html", "in_review", "Dev", 1, 5, []),
+        # Sent back with the same link, so the reviewer is told to check the content behind it
+        ("Spring campaign film", "video", "https://www.youtube.com/watch?v=WhWc3b3KhnY", "in_review", "Dev", 2, 4, [
+            ("Maya", 1, None, 28, "Beautiful. The music is a bit loud around 0:45, let the wind come through."),
+            ("Dev", 1, None, 4, "Music is lower now. I replaced the file, so the link is the same."),
+        ]),
+        ("Rocket test podcast", "audio",
+         "https://www.nasa.gov/wp-content/uploads/2023/10/ssgl-episode-119-rocket-propulsion-test-program.mp3",
+         "in_review", "Maya", 1, 2, []),
+
+        # Waiting for a new version
         ("Moon speech clip", "audio",
          "https://www.nasa.gov/wp-content/uploads/2015/01/586447main_JFKwechoosemoonspeech.mp3",
          "changes_requested", "Dev", 1, 20, [
              ("Dev", 1, None, 20, "Fade in more slowly. The voice starts too suddenly at 0:02."),
          ]),
+        ("Getting started guide", "article", "https://fastapi.tiangolo.com/tutorial/first-steps/",
+         "changes_requested", "Maya", 1, 23, [
+             ("Maya", 1, None, 23, "Easy to follow. Say what people will build before the first code block."),
+         ]),
+
+        # Not shared for review yet
         ("Launch teaser", "video", "https://studio.blender.org/films/big-buck-bunny", "draft", None, 1, 30, []),
+        ("Coffee break ad", "video", "https://www.youtube.com/watch?v=PVGeM40dABA", "draft", None, 1, 32, []),
+        ("Accessibility checklist", "article", "https://www.w3.org/WAI/test-evaluate/easy-checks/",
+         "draft", None, 1, 47, []),
+
+        # Done
         ("Release notes roundup", "article", "https://www.postgresql.org/docs/release/", "approved", "Maya", 1, 70, [
             ("Maya", 1, None, 70, "Clear and short. Good to go."),
         ]),
         ("Studio tour", "video", "https://studio.blender.org/projects/big-buck-bunny/", "approved", "Dev", 1, 96, [
             ("Dev", 1, None, 96, "Nice pace. Approved."),
         ]),
+        ("Eagle has landed", "audio",
+         "https://www.nasa.gov/wp-content/uploads/2015/01/569462main_eagle_has_landed.mp3",
+         "approved", "Maya", 1, 120, []),
     ],
     "Harbor Media": [
-        ("Conference talk", "video", "https://www.youtube.com/watch?v=STKCRSUsyP0", "in_review", "Nina", 1, 3, [
-            ("Arjun", 1, None, 3, "Great content, slow start. Could we begin at 3:20?"),
+        ("Conference talk", "video", "https://www.youtube.com/watch?v=STKCRSUsyP0", "in_review", "Nina", 1, 6, [
+            ("Arjun", 1, None, 5, "Great content, slow start. Could we begin at 3:20?"),
         ]),
-        ("Launch commentary, rough edit", "audio",
+        ("Better error messages", "article", "https://www.nngroup.com/articles/error-message-guidelines/",
+         "in_review", "Nina", 1, 3, []),
+        ("Llama short for social", "video", "https://www.youtube.com/watch?v=SkVqJ1SGeL0",
+         "changes_requested", "Arjun", 1, 21, [
+             ("Arjun", 1, None, 21, "Very funny. Can we cut a shorter one that starts at 0:30?"),
+         ]),
+        ("Launch commentary", "audio",
          "https://www.nasa.gov/wp-content/uploads/2015/01/577774main_STS-135Launchringtone-v2.mp3",
          "draft", None, 1, 9, []),
+        ("House style guide", "article", "https://developers.google.com/style", "draft", None, 1, 33, []),
+        ("Sci-fi trailer", "video", "https://www.youtube.com/watch?v=R6MlUcmOul8", "approved", "Arjun", 1, 75, [
+            ("Arjun", 1, None, 75, "Love it. Ready to go out."),
+        ]),
     ],
 }
 
