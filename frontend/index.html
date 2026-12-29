@@ -65,17 +65,21 @@
     <main id="item-screen" class="page" hidden>
       <a class="back" href="#queue">Back to queue</a>
       <div class="item">
-        <div id="item-frame" class="item-frame"></div>
+        <div id="item-frame" class="item-frame" aria-hidden="true"></div>
 
         <section class="desk">
           <h1 id="item-title" tabindex="-1"></h1>
           <p id="item-meta" class="muted"></p>
           <ol id="steps" class="steps" aria-label="Status"></ol>
-          <p id="next-text"></p>
+          <div>
+            <p id="status-by" class="status-by"></p>
+            <p id="next-text"></p>
+          </div>
 
           <form id="note-form">
             <label for="note">Your feedback</label>
-            <textarea id="note" rows="3" placeholder="What works, and what should change?"></textarea>
+            <textarea id="note" rows="3" placeholder="What works, and what should change?" aria-describedby="note-hint"></textarea>
+            <p id="note-hint" class="hint" hidden></p>
             <p id="note-error" class="error" role="alert" hidden></p>
             <button type="submit">Add note</button>
           </form>
@@ -120,6 +124,26 @@
       </div>
     </form>
   </dialog>
+
+  <!-- Asks before a decision, then shows that it worked -->
+  <dialog id="decision-dialog" class="decision" aria-labelledby="decision-title">
+    <div id="decision-frame" class="decision-frame" aria-hidden="true"></div>
+    <form id="decision-form">
+      <h2 id="decision-title" aria-live="polite"></h2>
+      <p id="decision-text"></p>
+      <div id="decision-note-box" hidden>
+        <label for="decision-note">What should change?</label>
+        <textarea id="decision-note" rows="3" maxlength="2000"></textarea>
+      </div>
+      <div class="actions">
+        <button type="submit" id="decision-yes"></button>
+        <button type="button" id="decision-no">Go back</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- A short "it worked" message -->
+  <p id="toast" class="toast" role="status"></p>
 
   <script src="api.js"></script>
   <script src="covers.js"></script>

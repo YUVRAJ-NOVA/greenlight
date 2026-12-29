@@ -171,6 +171,14 @@ def test_blank_notes_are_rejected(maya, ids, body):
         add_note(maya, ids["in_review"], ids["maya"], body)
 
 
+def test_user_cannot_sign_a_decision_as_someone_else(maya, ids):
+    set_status(maya, ids["in_review"], "approved")
+    signed = maya.execute("select status_by from content_items where id = %s", (ids["in_review"],)).fetchone()
+    assert signed == (ids["maya"],)
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        maya.execute("update content_items set status_by = %s where id = %s", (ids["arjun"], ids["draft"]))
+
+
 def test_user_cannot_write_a_note_as_someone_else(maya, ids):
     dev = maya.execute("select user_id from members where name = 'Dev'").fetchone()[0]
     with pytest.raises(psycopg.errors.InsufficientPrivilege):

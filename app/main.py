@@ -25,8 +25,8 @@ async def finish_response(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "same-origin"
-    if request.url.path.startswith("/api"):
-        response.headers["Cache-Control"] = "no-store"
+    # API answers are never stored. Page files are checked for a newer version on every load.
+    response.headers["Cache-Control"] = "no-store" if request.url.path.startswith("/api") else "no-cache"
     if request.url.path != "/docs":  # the API docs page loads its scripts from a CDN
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"

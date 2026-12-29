@@ -22,37 +22,49 @@ DEMO_PASSWORD = "greenlight-demo"
 WORKSPACES = {
     "Northlight Studio": [
         ("Maya", "maya@northlight.test", DEMO_PASSWORD),
-        ("Dev", "dev@northlight.test", None),  # a teammate who wrote some notes, not a demo login
+        ("Dev", "dev@northlight.test", None),  # teammates without a password only appear in the demo data
     ],
     "Harbor Media": [
         ("Arjun", "arjun@harbor.test", DEMO_PASSWORD),
+        ("Nina", "nina@harbor.test", None),
     ],
 }
 
-# title, type, link, status, round, updated (hours ago), notes: (author, round, hours ago, text)
+# Public films, talks and articles stand in for a team's real drafts, so every link opens something.
+FIRST_CUT = "https://www.youtube.com/watch?v=YE7VzlLtp-4"
+SECOND_CUT = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+
+# title, type, link, status, who set that status, round, updated (hours ago),
+# notes: (author, round, link it was about, hours ago, text)
 ITEMS = {
     "Northlight Studio": [
-        ("Product demo, second cut", "video", "https://example.com/videos/product-demo-v2", "in_review", 2, 1, [
-            ("Dev", 1, 26, "The opening takes too long. Show the product in the first five seconds."),
-            ("Maya", 1, 2, "Opening is trimmed to four seconds. The rest is the same."),
+        ("Product demo", "video", SECOND_CUT, "in_review", "Dev", 2, 1, [
+            ("Maya", 1, FIRST_CUT, 26, "The opening takes too long. Get to the main character before 0:20."),
+            ("Maya", 1, FIRST_CUT, 25, "Picture is soft at 1:05. Can we export it sharper?"),
+            ("Dev", 1, SECOND_CUT, 1, "Sharper export is up. Please check the opening again."),
         ]),
-        ("Why we moved to event queues", "article", "https://example.com/blog/event-queues", "in_review", 1, 5, []),
-        ("Podcast intro, episode 12", "audio", "https://example.com/audio/episode-12.mp3", "changes_requested", 1, 20, [
-            ("Dev", 1, 20, "Music is louder than the voice between 0:10 and 0:25."),
+        ("What we mean by event-driven", "article",
+         "https://martinfowler.com/articles/201701-event-driven.html", "in_review", "Dev", 1, 5, []),
+        ("Moon speech clip", "audio",
+         "https://www.nasa.gov/wp-content/uploads/2015/01/586447main_JFKwechoosemoonspeech.mp3",
+         "changes_requested", "Dev", 1, 20, [
+             ("Dev", 1, None, 20, "Fade in more slowly. The voice starts too suddenly at 0:02."),
+         ]),
+        ("Launch teaser", "video", "https://studio.blender.org/films/big-buck-bunny", "draft", None, 1, 30, []),
+        ("Release notes roundup", "article", "https://www.postgresql.org/docs/release/", "approved", "Maya", 1, 70, [
+            ("Maya", 1, None, 70, "Clear and short. Good to go."),
         ]),
-        ("Launch teaser, 30 seconds", "video", "https://example.com/videos/teaser", "draft", 1, 30, []),
-        ("Release notes for March", "article", "https://example.com/blog/march-release", "approved", 1, 70, [
-            ("Maya", 1, 70, "Clear and short. Good to go."),
-        ]),
-        ("Studio tour", "video", "https://example.com/videos/studio-tour", "approved", 1, 96, [
-            ("Dev", 1, 96, "Nice pace. Approved."),
+        ("Studio tour", "video", "https://studio.blender.org/projects/big-buck-bunny/", "approved", "Dev", 1, 96, [
+            ("Dev", 1, None, 96, "Nice pace. Approved."),
         ]),
     ],
     "Harbor Media": [
-        ("Customer story: Lakeside Clinic", "video", "https://example.com/videos/lakeside", "in_review", 1, 3, [
-            ("Arjun", 1, 3, "The quote at the end is strong. Can we move it to the start?"),
+        ("Conference talk", "video", "https://www.youtube.com/watch?v=STKCRSUsyP0", "in_review", "Nina", 1, 3, [
+            ("Arjun", 1, None, 3, "Great content, slow start. Could we begin at 3:20?"),
         ]),
-        ("Founder interview, rough edit", "audio", "https://example.com/audio/founder.mp3", "draft", 1, 9, []),
+        ("Launch commentary, rough edit", "audio",
+         "https://www.nasa.gov/wp-content/uploads/2015/01/577774main_STS-135Launchringtone-v2.mp3",
+         "draft", None, 1, 9, []),
     ],
 }
 
@@ -108,19 +120,19 @@ def load_demo_data(conn, user_ids):
                 (user_ids[name], workspace_id, name),
             )
 
-        for title, content_type, link, status, round_, hours, notes in ITEMS[workspace]:
+        for title, content_type, link, status, status_by, round_, hours, notes in ITEMS[workspace]:
             updated = now - timedelta(hours=hours)
             item_id = conn.execute(
                 """insert into content_items
-                     (workspace_id, title, content_type, source_url, status, round, created_at, updated_at)
-                   values (%s, %s, %s, %s, %s, %s, %s, %s) returning id""",
-                (workspace_id, title, content_type, link, status, round_, updated, updated),
+                     (workspace_id, title, content_type, source_url, status, status_by, round, created_at, updated_at)
+                   values (%s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
+                (workspace_id, title, content_type, link, status, user_ids.get(status_by), round_, updated, updated),
             ).fetchone()[0]
-            for author, note_round, note_hours, body in notes:
+            for author, note_round, note_link, note_hours, body in notes:
                 conn.execute(
-                    """insert into review_notes (item_id, author_id, round, body, created_at)
-                       values (%s, %s, %s, %s, %s)""",
-                    (item_id, user_ids[author], note_round, body, now - timedelta(hours=note_hours)),
+                    """insert into review_notes (item_id, author_id, round, source_url, body, created_at)
+                       values (%s, %s, %s, %s, %s, %s)""",
+                    (item_id, user_ids[author], note_round, note_link, body, now - timedelta(hours=note_hours)),
                 )
 
 
@@ -159,7 +171,11 @@ def main():
     if "--yes" not in sys.argv and input("Type yes to continue: ").strip().lower() != "yes":
         sys.exit("Nothing was changed.")
 
-    user_ids = create_logins(settings)
+    try:
+        user_ids = create_logins(settings)
+    except psycopg.OperationalError:
+        sys.exit("Could not connect to the database. Check DATABASE_URL in .env: it needs the "
+                 "Session pooler link from Supabase, with your own database password in it.")
 
     # One transaction: if anything fails, the old data stays as it was.
     with psycopg.connect(settings["DATABASE_URL"], prepare_threshold=None) as conn:

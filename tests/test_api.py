@@ -67,14 +67,16 @@ def test_draft_can_be_submitted_and_the_status_is_saved(maya):
     item = add_item(maya)
     assert item["status"] == "draft"
     assert move(maya, item, "submit").status_code == 200
-    assert reload(maya, item)["status"] == "in_review"
+    saved = reload(maya, item)
+    assert saved["status"] == "in_review"
+    assert (saved["status_by"], saved["status_by_me"]) == ("Maya", True)
 
 
 def test_invalid_transition_is_rejected_and_nothing_changes(maya):
     item = add_item(maya)
     response = move(maya, item, "approve")
     assert response.status_code == 409
-    assert response.json()["detail"] == "This item is draft, so it can't be approved."
+    assert response.json()["detail"] == "This item is still a draft, so it can't be approved."
     assert reload(maya, item) == item
 
 
@@ -90,7 +92,9 @@ def test_full_review_with_changes(maya):
 
     item = move(maya, item, "submit").json()
     assert item["round"] == 2
-    assert item["notes"][0]["round"] == 1  # the old note still belongs to round 1
+    # The old note still belongs to round 1 and to the link it was written about
+    assert item["notes"][0]["round"] == 1
+    assert item["notes"][0]["source_url"] == VIDEO["source_url"]
 
     item = move(maya, item, "approve").json()
     assert item["status"] == "approved"

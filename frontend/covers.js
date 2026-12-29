@@ -78,8 +78,11 @@ function makeCover(item) {
 
   const title = document.createElement("span");
   title.textContent = item.title;
-  if (item.title.length > 34) title.className = "long";
-  if (item.title.length > 70) title.className = "longer";
+  // Smaller type for long titles, and for long words so they never break in the middle
+  const longestWord = Math.max(...item.title.split(/\s+/).map((word) => word.length));
+  const tightSpace = item.content_type === "video";
+  if (item.title.length > 34 || (tightSpace && longestWord > 8)) title.className = "long";
+  if (item.title.length > 70 || (tightSpace && longestWord > 12)) title.className = "longer";
   cover.append(title);
   return cover;
 }

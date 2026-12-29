@@ -2,7 +2,7 @@
 -- so every setup ends in the same state.
 
 drop table if exists public.review_notes, public.content_items, public.members, public.workspaces cascade;
-drop function if exists public.my_workspace, public.check_item_change, public.set_note_round cascade;
+drop function if exists public.my_workspace, public.check_item_change, public.remember_what_was_reviewed cascade;
 
 
 -- ---------- Tables ----------
@@ -27,6 +27,7 @@ create table public.content_items (
   source_url    text not null check (source_url ~* '^https?://\S+$' and length(source_url) <= 2000),
   status        text not null default 'draft'
                 check (status in ('draft', 'in_review', 'changes_requested', 'approved')),
+  status_by     uuid references public.members (user_id) on delete set null,  -- who made the last status change
   round         int not null default 1,  -- goes up each time the item is submitted again
   version       int not null default 1,  -- goes up on every change, used to catch stale tabs
   created_at    timestamptz not null default now(),
@@ -37,7 +38,8 @@ create table public.review_notes (
   id          uuid primary key default gen_random_uuid(),
   item_id     uuid not null references public.content_items (id) on delete cascade,
   author_id   uuid not null references public.members (user_id) on delete cascade,
-  round       int not null,  -- which round of the item this note was about
+  round       int not null,   -- the round this note was written in
+  source_url  text not null,  -- the link at that moment, so old feedback still points to what it was about
   body        text not null check (body ~ '\S' and length(body) <= 2000),
   created_at  timestamptz not null default now()
 );
@@ -51,8 +53,9 @@ create index on public.review_notes (item_id);
 
 -- The server checks these too and gives friendlier errors.
 -- This is the last guard, so no other path can skip the workflow.
+-- Security definer only so it may call auth.uid(). It still returns the signed-in user.
 create function public.check_item_change() returns trigger
-language plpgsql set search_path = '' as $$
+language plpgsql security definer set search_path = '' as $$
 begin
   if new.status <> old.status and (old.status, new.status) not in (
     ('draft', 'in_review'),
@@ -68,6 +71,9 @@ begin
     raise exception 'An item that is % cannot be edited', old.status using errcode = 'check_violation';
   end if;
 
+  if new.status <> old.status then
+    new.status_by := auth.uid();  -- taken from the session, so nobody can sign as someone else
+  end if;
   if old.status = 'changes_requested' and new.status = 'in_review' then
     new.round := old.round + 1;
   end if;
@@ -79,18 +85,19 @@ end $$;
 create trigger check_item_change before update on public.content_items
 for each row execute function public.check_item_change();
 
--- A note remembers the round it was written in. The user does not send this.
-create function public.set_note_round() returns trigger
+-- A note remembers the round and the link it was about. The user does not send these.
+create function public.remember_what_was_reviewed() returns trigger
 language plpgsql set search_path = '' as $$
 begin
-  if new.round is null then
-    select round into new.round from public.content_items where id = new.item_id;
-  end if;
+  select coalesce(new.round, item.round), coalesce(new.source_url, item.source_url)
+    into new.round, new.source_url
+    from public.content_items item
+    where item.id = new.item_id;
   return new;
 end $$;
 
-create trigger set_note_round before insert on public.review_notes
-for each row execute function public.set_note_round();
+create trigger remember_what_was_reviewed before insert on public.review_notes
+for each row execute function public.remember_what_was_reviewed();
 
 
 -- ---------- Workspace isolation ----------

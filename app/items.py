@@ -22,6 +22,14 @@ TRANSITIONS = {
     "request_changes": (("in_review",), "changes_requested", "sent back for changes"),
 }
 
+# How a status reads inside a sentence
+IN_WORDS = {
+    "draft": "still a draft",
+    "in_review": "already in review",
+    "changes_requested": "waiting for changes",
+    "approved": "already approved",
+}
+
 STALE = "This item changed after you opened it, so nothing was saved. Look at the latest version first."
 
 
@@ -90,6 +98,18 @@ class NoteInput(BaseModel):
 
 # ---------- Reading ----------
 
+# The name of whoever made the last status change. Items and members are also linked
+# through notes, so the query has to say which link it means.
+STATUS_BY = "status_by:members!content_items_status_by_fkey(user_id,name)"
+
+
+def name_status_by(item, member):
+    person = item["status_by"]
+    item["status_by"] = person and person["name"]
+    item["status_by_me"] = bool(person) and person["user_id"] == member.user_id
+    return item
+
+
 def get_item(member, item_id):
     """Finds an item inside the member's own workspace. Every route below that takes
     an item id goes through this. Another team's item gives the same 404 as a wrong id,
@@ -97,8 +117,8 @@ def get_item(member, item_id):
     rows = supabase.select(
         "content_items",
         member.token,
-        select="id,title,content_type,source_url,status,round,version,updated_at,"
-               "notes:review_notes(id,round,body,created_at,author:members(name))",
+        select=f"id,title,content_type,source_url,status,round,version,updated_at,{STATUS_BY},"
+               "notes:review_notes(id,round,source_url,body,created_at,author:members(name))",
         id=f"eq.{item_id}",
         workspace_id=f"eq.{member.workspace_id}",
     )
@@ -108,18 +128,19 @@ def get_item(member, item_id):
     item["notes"].sort(key=lambda note: (note["created_at"], note["id"]))
     for note in item["notes"]:
         note["author"] = note["author"]["name"]
-    return item
+    return name_status_by(item, member)
 
 
 @router.get("")
 def list_items(member: CurrentMember):
-    return supabase.select(
+    items = supabase.select(
         "content_items",
         member.token,
-        select="id,title,content_type,status,round,updated_at",
+        select=f"id,title,content_type,status,round,updated_at,{STATUS_BY}",
         workspace_id=f"eq.{member.workspace_id}",
         order="updated_at.desc",
     )
+    return [name_status_by(item, member) for item in items]
 
 
 @router.get("/{item_id}")
@@ -167,10 +188,7 @@ def change_status(item_id: UUID, change: StatusChange, member: CurrentMember):
     item = get_item(member, item_id)
     allowed_from, new_status, verb = TRANSITIONS[change.action]
     if item["status"] not in allowed_from:
-        current = item["status"].replace("_", " ")
-        if item["status"] == new_status:
-            raise HTTPException(409, f"This item is already {current}.")
-        raise HTTPException(409, f"This item is {current}, so it can't be {verb}.")
+        raise HTTPException(409, f"This item is {IN_WORDS[item['status']]}, so it can't be {verb}.")
     if item["version"] != change.version:
         raise HTTPException(409, STALE)
     return save_change(member, item, {"status": new_status}, allowed_from)
