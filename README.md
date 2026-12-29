@@ -108,7 +108,8 @@ To verify it, I ran `grant all on content_items to authenticated;` in the Supaba
 ## Known limits
 
 - The queue has no search or paging. That is fine for a small team, not for thousands of items.
-- Other people's changes show up when you come back to the tab, not live.
+- The queue asks for changes every 10 seconds while you look at it, and stops when the tab is hidden. That is simple and keeps the login out of JavaScript, but it is not instant.
+- An open item does not refresh by itself, so it never changes under someone who is reading it. If a teammate changed it, the version check above stops the decision and shows the latest version.
 - Times in notes open at the right second on YouTube, Google Drive, Vimeo, Loom, Twitch, Dailymotion, SoundCloud and plain media files. On other sites the link opens, but may start from the beginning.
 - Covers are drawn from the title. The app never fetches anything from a link.
 

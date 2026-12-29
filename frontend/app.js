@@ -22,6 +22,9 @@ const typeLabels = { video: "Video", audio: "Audio", article: "Article" };
 let currentItem = null;
 let decision = null; // "approve" or "request_changes" while its card is open
 let editing = null; // the item in the edit form, or null when adding a new one
+let shownItems = []; // what the queue shows right now
+let shownLook = "";
+let queueLoads = 0; // goes up when the queue opens or the user leaves it, so a late answer is ignored
 
 
 // ---------- Small helpers ----------
@@ -135,6 +138,7 @@ function showApp(user) {
 }
 
 function showLogin(message) {
+  queueLoads += 1;
   $("app").hidden = true;
   $("login-screen").hidden = false;
   document.title = "Greenlight";
@@ -197,13 +201,15 @@ window.addEventListener("hashchange", showScreen);
 // ---------- Queue ----------
 
 async function openQueue(message) {
+  const load = ++queueLoads;
   let items;
   try {
     items = await api.getItems();
   } catch (error) {
-    showError("app-error", error.message);
+    if (load === queueLoads) showError("app-error", error.message);
     return;
   }
+  if (load !== queueLoads) return; // the user already moved on
   $("item-screen").hidden = true;
   $("queue-screen").hidden = false;
   document.title = "Review queue | Greenlight";
@@ -212,7 +218,14 @@ async function openQueue(message) {
   $("queue-title").focus();
 }
 
+// Two answers with the same look would draw exactly the same queue
+function lookOf(items) {
+  return JSON.stringify(items.map((item) => [item.id, item.updated_at, timeAgo(item.updated_at)]));
+}
+
 function renderQueue(items) {
+  shownItems = items;
+  shownLook = lookOf(items);
   const newestFirst = (a, b) => new Date(b.updated_at) - new Date(a.updated_at);
   // Whoever has waited longest is reviewed first, so nothing gets stuck
   const waiting = items.filter((item) => item.status === "in_review").sort(newestFirst).reverse();
@@ -229,12 +242,48 @@ function renderQueue(items) {
   }
 }
 
-// Coming back to this tab? Then show what teammates did in the meantime.
-document.addEventListener("visibilitychange", async () => {
-  if (document.hidden || $("app").hidden || $("queue-screen").hidden || $("item-dialog").open) return;
-  const items = await api.getItems().catch(() => null);
-  if (items) renderQueue(items);
-});
+// Keeps the queue fresh while someone is looking at it. A hidden tab asks for nothing.
+// An open item is left alone on purpose: it should never change under a person who is
+// reading it. If it did change, the version check stops their decision.
+const REFRESH_SECONDS = 10;
+let refreshing = false;
+
+const queueIsVisible = () =>
+  !document.hidden && !$("app").hidden && !$("queue-screen").hidden && !$("item-dialog").open;
+
+async function refreshQueue() {
+  if (refreshing || !queueIsVisible()) return;
+  refreshing = true;
+  const load = queueLoads;
+  const items = await api.getItems().catch(() => null); // no connection? Try again next time
+  refreshing = false;
+  if (items && load === queueLoads && queueIsVisible()) updateQueue(items);
+}
+
+setInterval(refreshQueue, REFRESH_SECONDS * 1000);
+document.addEventListener("visibilitychange", refreshQueue);
+
+const queueNews = {
+  draft: "was added",
+  in_review: "is ready for review",
+  changes_requested: "needs changes",
+  approved: "is approved",
+};
+
+function updateQueue(items) {
+  if (lookOf(items) === shownLook) return; // nothing new, so leave the page alone
+  const before = new Map(shownItems.map((item) => [item.id, item.status]));
+  const moved = items.filter((item) => before.get(item.id) !== item.status);
+  const focused = document.activeElement?.closest("#queue a")?.hash;
+
+  renderQueue(items);
+  const linkTo = (hash) => $("queue").querySelector(`a[href="${hash}"]`);
+  if (focused) linkTo(focused)?.focus({ preventScroll: true }); // keyboard users keep their place
+  for (const item of moved) linkTo(`#item-${item.id}`).classList.add("draw"); // a new mark is drawn, not just swapped
+
+  if (moved.length === 1) showToast(`${moved[0].title} ${queueNews[moved[0].status]}`);
+  if (moved.length > 1) showToast(`${moved.length} items changed`);
+}
 
 function makeSheet(title, items, className) {
   const sheet = make("section", "sheet");
@@ -272,6 +321,7 @@ function queueFrame(item) {
 // ---------- One item ----------
 
 async function openItem(id) {
+  queueLoads += 1;
   let item;
   try {
     item = await api.getItem(id);
