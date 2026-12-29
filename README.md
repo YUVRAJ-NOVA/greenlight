@@ -110,6 +110,8 @@ To verify it, I ran `grant all on content_items to authenticated;` in the Supaba
 - Times in notes open at the right second on YouTube, Google Drive, Vimeo, Loom, Twitch, Dailymotion, SoundCloud and plain media files. On other sites the link opens, but may start from the beginning.
 - Covers are drawn from the title. The app never fetches anything from a link.
 
+**Live demo:** https://greenlight-five-pi.vercel.app/
+
 ## Deploying to Vercel (optional)
 
 Import the repository and add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as environment variables, nothing else. `vercel.json` runs the server in Mumbai, next to the database. Change `regions` if your Supabase project is somewhere else.
