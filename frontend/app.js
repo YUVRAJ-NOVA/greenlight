@@ -68,7 +68,7 @@ $("login-form").addEventListener("submit", async (event) => {
 document.querySelectorAll("[data-demo]").forEach((button) => {
   button.addEventListener("click", () => {
     $("email").value = button.dataset.demo;
-    $("password").value = "demo";
+    $("password").value = "greenlight-demo";
     $("login-form").requestSubmit();
   });
 });
@@ -138,7 +138,7 @@ function queueFrame(item) {
   const details = make("p", "muted");
   details.append(
     make("span", `status ${item.status}`, statusLabels[item.status]),
-    `, ${item.content_type}, ${timeAgo(item.updated_at)}`,
+    `, ${item.round > 1 ? `round ${item.round}, ` : ""}${item.content_type}, ${timeAgo(item.updated_at)}`,
   );
   const caption = make("div", "caption");
   caption.append(make("strong", "", item.title), details);
@@ -177,7 +177,7 @@ function renderItem() {
   link.href = item.source_url;
   link.target = "_blank";
   link.rel = "noopener noreferrer";
-  $("item-meta").replaceChildren(link, ` on ${new URL(item.source_url).hostname}`);
+  $("item-meta").replaceChildren(link, ` on ${new URL(item.source_url).hostname}, round ${item.round}`);
   $("next-text").textContent = nextSteps[item.status];
   renderSteps();
   renderActions();
@@ -233,7 +233,13 @@ function renderNotes() {
   if (currentItem.notes.length === 0) {
     notes.append(make("li", "", "No notes yet."));
   }
+  let round = 0;
   for (const note of currentItem.notes) {
+    // Feedback from an earlier round was about an earlier version of the content
+    if (note.round !== round) {
+      round = note.round;
+      notes.append(make("li", "round", round === currentItem.round ? `Round ${round}, current` : `Round ${round}`));
+    }
     const by = make("p", "by");
     by.append(make("b", "", note.author), ` ${timeAgo(note.created_at)}`);
     const li = make("li");

@@ -12,42 +12,42 @@ const accounts = {
 const items = [
   {
     id: "101", workspace: "Northlight Studio", title: "Product demo, second cut", content_type: "video",
-    source_url: "https://example.com/videos/product-demo-v2", status: "in_review", version: 4, updated_at: hoursAgo(1),
+    source_url: "https://example.com/videos/product-demo-v2", status: "in_review", round: 2, version: 4, updated_at: hoursAgo(1),
     notes: [
-      { author: "Dev", body: "The opening takes too long. Show the product in the first five seconds.", created_at: hoursAgo(26) },
-      { author: "Maya", body: "Opening is trimmed to four seconds. The rest is the same.", created_at: hoursAgo(1) },
+      { round: 1, author: "Dev", body: "The opening takes too long. Show the product in the first five seconds.", created_at: hoursAgo(26) },
+      { round: 1, author: "Maya", body: "Opening is trimmed to four seconds. The rest is the same.", created_at: hoursAgo(1) },
     ],
   },
   {
     id: "102", workspace: "Northlight Studio", title: "Why we moved to event queues", content_type: "article",
-    source_url: "https://example.com/blog/event-queues", status: "in_review", version: 2, updated_at: hoursAgo(5), notes: [],
+    source_url: "https://example.com/blog/event-queues", status: "in_review", round: 1, version: 2, updated_at: hoursAgo(5), notes: [],
   },
   {
     id: "103", workspace: "Northlight Studio", title: "Podcast intro, episode 12", content_type: "audio",
-    source_url: "https://example.com/audio/episode-12.mp3", status: "changes_requested", version: 3, updated_at: hoursAgo(20),
-    notes: [{ author: "Dev", body: "Music is louder than the voice between 0:10 and 0:25.", created_at: hoursAgo(20) }],
+    source_url: "https://example.com/audio/episode-12.mp3", status: "changes_requested", round: 1, version: 3, updated_at: hoursAgo(20),
+    notes: [{ round: 1, author: "Dev", body: "Music is louder than the voice between 0:10 and 0:25.", created_at: hoursAgo(20) }],
   },
   {
     id: "104", workspace: "Northlight Studio", title: "Launch teaser, 30 seconds", content_type: "video",
-    source_url: "https://example.com/videos/teaser", status: "draft", version: 1, updated_at: hoursAgo(30), notes: [],
+    source_url: "https://example.com/videos/teaser", status: "draft", round: 1, version: 1, updated_at: hoursAgo(30), notes: [],
   },
   {
     id: "105", workspace: "Northlight Studio", title: "Release notes for March", content_type: "article",
-    source_url: "https://example.com/blog/march-release", status: "approved", version: 3, updated_at: hoursAgo(70),
-    notes: [{ author: "Maya", body: "Clear and short. Good to go.", created_at: hoursAgo(70) }],
+    source_url: "https://example.com/blog/march-release", status: "approved", round: 1, version: 3, updated_at: hoursAgo(70),
+    notes: [{ round: 1, author: "Maya", body: "Clear and short. Good to go.", created_at: hoursAgo(70) }],
   },
   {
     id: "106", workspace: "Northlight Studio", title: "Studio tour", content_type: "video",
-    source_url: "https://example.com/videos/studio-tour", status: "approved", version: 3, updated_at: hoursAgo(96),
-    notes: [{ author: "Dev", body: "Nice pace. Approved.", created_at: hoursAgo(96) }],
+    source_url: "https://example.com/videos/studio-tour", status: "approved", round: 1, version: 3, updated_at: hoursAgo(96),
+    notes: [{ round: 1, author: "Dev", body: "Nice pace. Approved.", created_at: hoursAgo(96) }],
   },
   {
     id: "201", workspace: "Harbor Media", title: "Customer story: Lakeside Clinic", content_type: "video",
-    source_url: "https://example.com/videos/lakeside", status: "in_review", version: 2, updated_at: hoursAgo(3), notes: [],
+    source_url: "https://example.com/videos/lakeside", status: "in_review", round: 1, version: 2, updated_at: hoursAgo(3), notes: [],
   },
   {
     id: "202", workspace: "Harbor Media", title: "Founder interview, rough edit", content_type: "audio",
-    source_url: "https://example.com/audio/founder.mp3", status: "draft", version: 1, updated_at: hoursAgo(9), notes: [],
+    source_url: "https://example.com/audio/founder.mp3", status: "draft", round: 1, version: 1, updated_at: hoursAgo(9), notes: [],
   },
 ];
 
@@ -89,7 +89,7 @@ const copy = (data) => structuredClone(data);
 const api = {
   async signIn(email, password) {
     const account = accounts[email.trim().toLowerCase()];
-    if (!account || password !== "demo") throw new Error("Email or password is wrong.");
+    if (!account || password !== "greenlight-demo") throw new Error("Email or password is wrong.");
     user = account;
     return user;
   },
@@ -110,7 +110,7 @@ const api = {
     checkInput(data);
     const item = {
       ...data, id: String(Date.now()), workspace: user.workspace, status: "draft",
-      version: 1, updated_at: new Date().toISOString(), notes: [],
+      round: 1, version: 1, updated_at: new Date().toISOString(), notes: [],
     };
     items.push(item);
     return copy(item);
@@ -132,6 +132,7 @@ const api = {
     checkVersion(item, version);
     const rule = transitions[action];
     if (!rule.from.includes(item.status)) throw new Error("That action isn't allowed from the current status.");
+    if (item.status === "changes_requested") item.round += 1; // submitted again
     item.status = rule.to;
     touch(item);
     return copy(item);
@@ -140,7 +141,7 @@ const api = {
   async addNote(id, body) {
     const item = findItem(id);
     if (!body.trim()) throw new Error("Write some feedback first.");
-    item.notes.push({ author: user.name, body: body.trim(), created_at: new Date().toISOString() });
+    item.notes.push({ round: item.round, author: user.name, body: body.trim(), created_at: new Date().toISOString() });
     return copy(item);
   },
 
