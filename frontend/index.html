@@ -21,7 +21,7 @@
   </svg>
 
   <!-- Screen 1: sign in -->
-  <main id="login-screen" class="login">
+  <main id="login-screen" class="login" hidden>
     <div class="wall" aria-hidden="true"><div id="wall-sheet" class="wall-sheet"></div></div>
 
     <section class="login-panel">
@@ -50,6 +50,7 @@
       <p id="workspace-name"></p>
       <button id="sign-out" type="button">Sign out</button>
     </header>
+    <p id="app-error" class="error app-error" role="alert" hidden></p>
 
     <!-- Screen 2: the queue -->
     <main id="queue-screen" class="page" hidden>
@@ -57,7 +58,6 @@
         <h1 id="queue-title" tabindex="-1"></h1>
         <button id="add-item" class="primary" type="button">Add item</button>
       </div>
-      <p id="queue-message" class="error" role="alert" hidden></p>
       <div id="queue"></div>
     </main>
 

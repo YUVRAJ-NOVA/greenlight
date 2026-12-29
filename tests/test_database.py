@@ -24,20 +24,29 @@ def conn():
 
 @pytest.fixture
 def ids(conn):
-    """Ids we need, collected before switching to a limited user."""
-    def one(query, value):
-        return conn.execute(query, (value,)).fetchone()[0]
+    """Adds a few items for the test, before switching to a limited user."""
+    def one(query, *values):
+        return conn.execute(query, values).fetchone()[0]
 
-    return {
+    def add_item(workspace_id, title, status):
+        return one(
+            """insert into content_items (workspace_id, title, content_type, source_url, status)
+               values (%s, %s, 'video', 'https://example.com/v', %s) returning id""",
+            workspace_id, title, status,
+        )
+
+    ids = {
         "maya": one("select id from auth.users where email = %s", "maya@northlight.test"),
+        "arjun": one("select id from auth.users where email = %s", "arjun@harbor.test"),
         "northlight": one("select id from workspaces where name = %s", "Northlight Studio"),
         "harbor": one("select id from workspaces where name = %s", "Harbor Media"),
-        "draft": one("select id from content_items where title = %s", "Launch teaser, 30 seconds"),
-        "in_review": one("select id from content_items where title = %s", "Product demo, second cut"),
-        "changes": one("select id from content_items where title = %s", "Podcast intro, episode 12"),
-        "approved": one("select id from content_items where title = %s", "Studio tour"),
-        "arjuns_item": one("select id from content_items where title = %s", "Customer story: Lakeside Clinic"),
     }
+    for status in ("draft", "in_review", "changes_requested", "approved"):
+        ids[status] = add_item(ids["northlight"], f"Test {status}", status)
+    ids["arjuns_item"] = add_item(ids["harbor"], "Test other team", "in_review")
+    for item, author in ((ids["changes_requested"], ids["maya"]), (ids["arjuns_item"], ids["arjun"])):
+        conn.execute("insert into review_notes (item_id, author_id, body) values (%s, %s, 'Too long')", (item, author))
+    return ids
 
 
 @pytest.fixture
@@ -66,9 +75,10 @@ def add_note(conn, item_id, author_id, body="Looks good"):
 
 def test_user_sees_only_their_own_workspace(maya, ids):
     assert maya.execute("select name from workspaces").fetchall() == [("Northlight Studio",)]
-    assert maya.execute("select count(*) from content_items").fetchone()[0] == 6
+    assert maya.execute("select distinct workspace_id from content_items").fetchall() == [(ids["northlight"],)]
     assert maya.execute("select 1 from content_items where id = %s", (ids["in_review"],)).fetchone()
     assert maya.execute("select 1 from content_items where id = %s", (ids["arjuns_item"],)).fetchone() is None
+    assert maya.execute("select 1 from review_notes where item_id = %s", (ids["changes_requested"],)).fetchone()
     assert maya.execute("select 1 from review_notes where item_id = %s", (ids["arjuns_item"],)).fetchone() is None
     assert maya.execute("select 1 from members where name = 'Arjun'").fetchone() is None
 
@@ -107,7 +117,7 @@ def test_visitor_without_login_sees_nothing(conn):
 @pytest.mark.parametrize("item, status", [
     ("draft", "approved"),
     ("draft", "changes_requested"),
-    ("changes", "approved"),
+    ("changes_requested", "approved"),
     ("in_review", "draft"),
     ("approved", "in_review"),
     ("approved", "draft"),
@@ -140,10 +150,10 @@ def test_locked_items_cannot_be_edited(maya, ids, item):
 
 
 def test_submitting_again_starts_a_new_round(maya, ids):
-    round_, version = set_status(maya, ids["changes"], "in_review")
+    round_, version = set_status(maya, ids["changes_requested"], "in_review")
     assert (round_, version) == (2, 2)
-    assert add_note(maya, ids["changes"], ids["maya"]) == (2,)
-    first_note = maya.execute("select min(round) from review_notes where item_id = %s", (ids["changes"],)).fetchone()
+    assert add_note(maya, ids["changes_requested"], ids["maya"]) == (2,)
+    first_note = maya.execute("select min(round) from review_notes where item_id = %s", (ids["changes_requested"],)).fetchone()
     assert first_note == (1,)
 
 

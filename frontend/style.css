@@ -111,7 +111,7 @@ textarea { resize: vertical; margin-bottom: 10px; }
 .topbar button { flex: none; }
 .page { max-width: 1240px; margin: 0 auto; padding: 22px clamp(16px, 3vw, 32px) 80px; }
 .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 18px; }
-#queue-message { margin-top: 14px; }
+.app-error { max-width: 1240px; margin: 0 auto; padding: 0 clamp(16px, 3vw, 32px); }
 
 /* Queue */
 .sheet { margin-top: 34px; }

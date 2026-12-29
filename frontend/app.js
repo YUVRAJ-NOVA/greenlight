@@ -20,7 +20,7 @@ const nextSteps = {
 const typeLabels = { video: "Video", audio: "Audio", article: "Article" };
 
 let currentItem = null;
-let editingId = null; // null means the form is adding a new item
+let editing = null; // the item in the edit form, or null when adding a new one
 
 
 // ---------- Small helpers ----------
@@ -38,6 +38,17 @@ function showError(id, message) {
   $(id).hidden = !message;
 }
 
+// Stops double clicks from sending the same thing twice
+async function whileBusy(area, work) {
+  const buttons = [...area.querySelectorAll("button")];
+  buttons.forEach((button) => { button.disabled = true; });
+  try {
+    await work();
+  } finally {
+    buttons.forEach((button) => { button.disabled = false; });
+  }
+}
+
 function timeAgo(date) {
   const minutes = Math.round((Date.now() - new Date(date)) / 60000);
   if (minutes < 1) return "just now";
@@ -51,18 +62,31 @@ function timeAgo(date) {
 
 // ---------- Sign in ----------
 
-$("login-form").addEventListener("submit", async (event) => {
+function showApp(user) {
+  $("workspace-name").textContent = user.workspace;
+  $("login-screen").hidden = true;
+  $("app").hidden = false;
+  showScreen();
+}
+
+function showLogin(message) {
+  $("app").hidden = true;
+  $("login-screen").hidden = false;
+  $("login-form").reset();
+  showError("login-error", message);
+}
+
+$("login-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  try {
-    const user = await api.signIn($("email").value, $("password").value);
-    showError("login-error", "");
-    $("workspace-name").textContent = user.workspace;
-    $("login-screen").hidden = true;
-    $("app").hidden = false;
-    showScreen();
-  } catch (error) {
-    showError("login-error", error.message);
-  }
+  whileBusy($("login-screen"), async () => {
+    try {
+      const user = await api.signIn($("email").value, $("password").value);
+      showError("login-error", "");
+      showApp(user);
+    } catch (error) {
+      showError("login-error", error.message);
+    }
+  });
 });
 
 document.querySelectorAll("[data-demo]").forEach((button) => {
@@ -74,11 +98,19 @@ document.querySelectorAll("[data-demo]").forEach((button) => {
 });
 
 $("sign-out").addEventListener("click", async () => {
-  await api.signOut();
-  $("app").hidden = true;
-  $("login-screen").hidden = false;
-  $("login-form").reset();
-  location.hash = "";
+  try {
+    await api.signOut();
+    location.hash = "";
+    showLogin();
+  } catch (error) {
+    showError("app-error", error.message);
+  }
+});
+
+// The hash stays in the address bar, so signing in again returns to the same item
+window.addEventListener("signed-out", () => {
+  if ($("item-dialog").open) $("item-dialog").close();
+  showLogin("Your session has ended. Sign in again.");
 });
 
 
@@ -98,10 +130,16 @@ window.addEventListener("hashchange", showScreen);
 // ---------- Queue ----------
 
 async function openQueue(message) {
-  const items = await api.getItems();
+  let items;
+  try {
+    items = await api.getItems();
+  } catch (error) {
+    showError("app-error", error.message);
+    return;
+  }
   $("item-screen").hidden = true;
   $("queue-screen").hidden = false;
-  showError("queue-message", message);
+  showError("app-error", message);
 
   items.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
   const waiting = items.filter((item) => item.status === "in_review");
@@ -150,21 +188,24 @@ function queueFrame(item) {
 // ---------- One item ----------
 
 async function openItem(id) {
+  let item;
   try {
-    currentItem = await api.getItem(id);
+    item = await api.getItem(id);
   } catch (error) {
-    openQueue(error.message);
+    if (error.status !== 401) openQueue(error.message);
     return;
   }
+  if (location.hash !== `#item-${id}`) return; // the user already moved on
+  currentItem = item;
   $("queue-screen").hidden = true;
   $("item-screen").hidden = false;
   $("note").value = "";
   $("summary").hidden = true;
   $("next-item").replaceChildren();
+  showError("app-error", "");
   showError("item-error", "");
   showError("note-error", "");
-  $("item-frame").classList.remove("draw");
-  $("item-frame").replaceChildren(makeFrame(currentItem));
+  renderFrame();
   renderItem();
   window.scrollTo(0, 0);
   $("item-title").focus();
@@ -182,6 +223,11 @@ function renderItem() {
   renderSteps();
   renderActions();
   renderNotes();
+}
+
+function renderFrame() {
+  $("item-frame").classList.remove("draw");
+  $("item-frame").replaceChildren(makeFrame(currentItem));
 }
 
 // Swaps only the mark, so a new one can be drawn over the same frame
@@ -250,24 +296,33 @@ function renderNotes() {
 
 async function changeStatus(action) {
   showError("item-error", "");
-  $("actions").querySelectorAll("button").forEach((button) => { button.disabled = true; });
-  try {
-    // Feedback already typed in the box should not be lost with the decision
-    if (action !== "submit" && $("note").value.trim()) await saveNote();
-    currentItem = await api.changeStatus(currentItem.id, action, currentItem.version);
-    renderItem();
-    renderMark();
-    if (action === "submit") $("next-item").replaceChildren();
-    else showNextItem();
-  } catch (error) {
-    showError("item-error", error.message);
-    renderActions();
-    renderNotes(); // the note may have been saved before the error
-  }
+  await whileBusy($("item-screen"), async () => {
+    try {
+      // Feedback already typed in the box should not be lost with the decision
+      if (action !== "submit" && $("note").value.trim()) {
+        const changed = await saveNote();
+        if (changed) return; // don't decide on a version nobody has looked at
+      }
+      currentItem = await api.changeStatus(currentItem.id, action, currentItem.version);
+      renderItem();
+      renderMark();
+      if (action === "submit") $("next-item").replaceChildren();
+      else showNextItem();
+    } catch (error) {
+      if (error.status === 409) await showLatest();
+      showError("item-error", error.message);
+    }
+  });
+}
+
+async function showLatest() {
+  currentItem = await api.getItem(currentItem.id).catch(() => currentItem);
+  renderFrame();
+  renderItem();
 }
 
 async function showNextItem() {
-  const items = await api.getItems();
+  const items = await api.getItems().catch(() => []);
   const next = items.find((item) => item.status === "in_review");
   $("next-item").replaceChildren();
   if (!next) {
@@ -282,29 +337,40 @@ async function showNextItem() {
 
 // ---------- Notes ----------
 
+// The server answers with the latest item. Returns true if someone else changed it meanwhile.
 async function saveNote() {
+  const before = currentItem.version;
   currentItem = await api.addNote(currentItem.id, $("note").value);
   $("note").value = "";
   $("summary").hidden = true; // it was about the older notes
+  const changed = currentItem.version !== before;
+  if (changed) {
+    renderFrame();
+    showError("item-error", "Your note is saved, but this item changed while you were reading. This is the latest version.");
+  }
+  renderItem();
+  return changed;
 }
 
-$("note-form").addEventListener("submit", async (event) => {
+$("note-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  try {
-    await saveNote();
-    showError("note-error", "");
-    renderNotes();
-  } catch (error) {
-    showError("note-error", error.message);
-  }
+  showError("item-error", "");
+  whileBusy($("item-screen"), async () => {
+    try {
+      await saveNote();
+      showError("note-error", "");
+    } catch (error) {
+      showError("note-error", error.message);
+    }
+  });
 });
 
 $("summarize").addEventListener("click", async () => {
   const summary = $("summary");
-  summary.replaceChildren(make("b", "", "Mock summary, not written by AI"));
   try {
-    summary.append(await api.summarize(currentItem.id));
-  } catch (error) {
+    const { label, text } = await api.summarize(currentItem.id);
+    summary.replaceChildren(make("b", "", label), text);
+  } catch {
     summary.replaceChildren("The summary didn't load. You can still review this item.");
   }
   summary.hidden = false;
@@ -328,7 +394,7 @@ function setType(type) {
 }
 
 function openForm(item) {
-  editingId = item ? item.id : null;
+  editing = item || null;
   $("item-form").reset();
   $("dialog-title").textContent = item ? "Edit item" : "Add item";
   $("save-item").textContent = item ? "Save changes" : "Save draft";
@@ -356,7 +422,7 @@ function readForm() {
 function showPreview() {
   const { title, content_type } = readForm();
   $("preview").replaceChildren(makeFrame({
-    id: editingId || "preview",
+    id: editing ? editing.id : "preview",
     title: title || "Your title",
     content_type: content_type || "video",
     status: "draft",
@@ -374,22 +440,26 @@ $("source-url").addEventListener("input", () => {
   $("type-hint").textContent = type ? `Looks like ${type === "video" ? "a video" : "audio"}. Change it if that's wrong.` : "";
 });
 
-$("item-form").addEventListener("submit", async (event) => {
+$("item-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const data = readForm();
-  try {
-    if (editingId) {
-      currentItem = await api.updateItem(editingId, data, currentItem.version);
-      $("item-frame").replaceChildren(makeFrame(currentItem));
-      renderItem();
-    } else {
-      const item = await api.createItem(data);
-      location.hash = `item-${item.id}`;
+  whileBusy($("item-form"), async () => {
+    const data = readForm();
+    try {
+      if (editing) {
+        // The version from when the form was opened, so newer work is never overwritten
+        currentItem = await api.updateItem(editing.id, data, editing.version);
+        renderFrame();
+        renderItem();
+      } else {
+        const item = await api.createItem(data);
+        location.hash = `item-${item.id}`;
+      }
+      $("item-dialog").close();
+    } catch (error) {
+      showError("form-error", error.message);
+      if (error.status === 409) showLatest();
     }
-    $("item-dialog").close();
-  } catch (error) {
-    showError("form-error", error.message);
-  }
+  });
 });
 
 
@@ -405,3 +475,9 @@ const samples = [
 samples.forEach(([title, content_type, status]) => {
   $("wall-sheet").append(makeFrame({ id: title, title, content_type, status }));
 });
+
+
+// ---------- Start ----------
+
+// Still signed in from last time? Then skip the sign-in screen.
+api.getSession().then(showApp, (error) => showLogin(error.status === 401 ? "" : error.message));
